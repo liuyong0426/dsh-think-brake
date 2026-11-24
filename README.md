@@ -19,10 +19,17 @@
 
 1. **单轮预算**（`agent/pre-step`）：按步数、工具调用数、单步 reasoning 长度算预算等级。
 2. **渐进收口**：达软上限注入「停止继续调查，直接动手或作答」；达硬上限注入更强的「立即收口」指令。
+   **收口提示不进对话**：它写进该 agent 作用域的动态系统提示段落（`agent.ctx.systemPrompt.section`，order 901），
+   对话里不出现任何「用户消息」，不会打断回复。只在预算等级跃迁（0→1、1→2）时写一次，每轮封顶 `maxSteersPerTurn` 次。
 3. **硬闸门**（`tools/pre-execute`）：硬上限后拒绝只读探索类工具（read/grep/glob/web_*…）；同名同参数的重复调用从第 3 次起一律拒绝。写入类工具与构建命令不受硬闸门限制。
-4. **任务分级豁免**：命中代码修改/调试/排错特征，或本轮动过写入类工具 → 预算放宽 2.5 倍；短问答（≤80 字且无复杂特征）→ 收紧到 6/12 步。
+4. **任务分级豁免**：命中代码修改/调试/排错特征，或本轮动过写入类工具 → 预算放宽 `complexMultiplier`（默认 2.5）倍；短问答（≤80 字且无复杂特征）→ 收紧到 6/12 步。任务分级可在本轮中途升级（先问短句、随后要改文件时会自动撤销 short）。
 
-中途装上插件不会立刻误判：预算从「插件首次看到这一轮时」的步数开始算。
+其他行为：
+
+- **中途装上插件不会立刻误判**：预算从「插件首次看到这一轮时」的步数开始算。
+- **按思考档位微调**（`effortAware`）：`low` 档收紧、`xhigh` 档放宽，避免正常复杂任务被误伤。
+- **一句话开关**：短句里说「别压了 / 别想太多 / 简单点」→ 本会话关闭；说「恢复压制 / 仔细想」→ 重新压上。
+- **LRU 状态淘汰**：多会话并发时淘汰最久未活动的会话状态，不会一次清空全部。
 
 ## 可视化面板
 
@@ -33,7 +40,7 @@
 - **工具**：累计调用 / 拦截 / 最常用工具；每个工具的横条对比「蓝=调用、红=被拦」；明细表含拦截率。
 - **设置**：模式三按钮 + 9 个阈值输入 + 运行信息（数据是否已落盘等）。
 
-「估算节省步数」= 达过软上限的轮次 × 该任务类型的基线步数（普通 25 / 短问答 8 / 复杂 60）− 实际步数，只对真正触发过刹车的轮次计数，不虚报。
+「估算节省步数」= 达过软上限的轮次 × 该任务类型的基线步数（普通 25 / 短问答 8 / 复杂 60）− 实际步数，只对真正触发过刹车的轮次计数。**它是估算，不是对照实验测量值**，面板上已标注。
 
 另有 **composer 左侧徽章**（显示「自动 / 仅提醒 / 关」和当前 `步数/硬上限`，点击循环切换）与 **设置 → 思考刹车** 页。
 
@@ -41,54 +48,69 @@
 
 ## 用法
 
-- **侧边栏图标** → 面板，看实时与历史。
-- **composer 左侧徽章**：点击循环切换模式（仅本次会话）。
-- **设置 → 思考刹车**：改模式（可持久化）与全部阈值。
-- **`/think`**：`/think on`、`/think off`、`/think remind`、`/think status`。
-- **自然语言**：这一轮里说「别压了」「放开思考」「刹车关掉」即可临时放开；说「恢复压制」重新压上。
+| 方式 | 操作 |
+| --- | --- |
+| 徽章 | composer 左侧点一下，循环 自动 → 仅提醒 → 关闭 |
+| 面板 | 侧边栏「思考刹车」图标 → 实时 / 历史 / 工具 / 设置 |
+| 命令 | `/think on`、`/think off`、`/think remind`、`/think status` |
+| 自然语言 | 「别压了」「别想太多」「简单点」→ 关；「恢复压制」「仔细想」→ 开 |
+| 配置 | `cordis.patch.yml` 里 `think-brake.config`，或面板设置页（走 configEditor 正规写回） |
 
 ## 配置项
 
-在 profile 的插件配置里可覆盖（默认值）：
-
 | 键 | 默认 | 含义 |
 | --- | --- | --- |
-| `mode` | `auto` | `auto` 提醒并拦截 / `remind` 只提醒 / `off` 全关 |
+| `mode` | `auto` | `auto` 压制 / `remind` 只提醒 / `off` 关闭 |
 | `softSteps` | 12 | 软上限步数 |
-| `hardSteps` | 24 | 硬上限步数 |
 | `softToolCalls` | 20 | 软上限工具调用数 |
+| `hardSteps` | 24 | 硬上限步数 |
 | `hardToolCalls` | 44 | 硬上限工具调用数 |
-| `repeatLimit` | 2 | 同参调用放行次数，之后拦截 |
+| `repeatLimit` | 2 | 同名同参调用放行次数，超出即拦 |
 | `reasoningCharBudget` | 9000 | 单步 reasoning 字符预算 |
-| `complexMultiplier` | 2.5 | 复杂任务放宽倍数 |
-| `shortSoftSteps` / `shortHardSteps` | 6 / 12 | 短问答收紧后的上限 |
-| `shellGrace` | 1.6 | 硬上限后 shell 命令的宽限倍数 |
-| `blockAtHard` / `blockRepeats` | true | 是否启用两类拦截 |
+| `complexMultiplier` | 2.5 | 复杂任务预算放宽倍数 |
+| `shortSoftSteps` | 6 | 短问答软上限 |
+| `shortHardSteps` | 12 | 短问答硬上限 |
+| `shellGrace` | 1.6 | 硬上限后命令行的宽限倍数 |
+| `maxSteersPerTurn` | 2 | 每轮最多注入几次收口提示 |
+| `injectSteeringMessages` | false | 兼容开关：把提示作为可见用户消息插入对话（默认关闭） |
+| `effortAware` | true | 按思考档位微调预算 |
+| `injectSteering` | true | 是否注入收口提示 |
+| `blockAtHard` | true | 硬上限后是否拦只读工具 |
+| `blockRepeats` | true | 是否拦完全重复调用 |
+| `trackReasoning` | true | 是否统计 reasoning 字符 |
+| `debug` | false | 写 `$DSH_HOME/think-brake/debug.log` |
 
-## 文件
+## HTTP 接口（仅本机）
 
-- `index.js` — Host 半：预算、收口注入、工具闸门、观测统计、HTTP 路由、`/think` 命令。
-- `client.js` — Web 半：侧边栏图标 + 四页签面板 + composer 徽章 + 设置页。
-- `test-logic.mjs` — 26 项 Host 逻辑自测（假 ctx 驱动真实 handler 与 HTTP 路由）。
-- `test-render.mjs` — 21 项客户端结构自测（假 React 渲染 client.js，验证四个插槽注册）。
-- `test-render-data.mjs` — 27 项客户端数据自测（注入假数据，验证面板各页签真的渲染出内容）。
+| 方法与路径 | 作用 |
+| --- | --- |
+| `GET /think-brake/state?session=` | 当前会话本轮快照 |
+| `GET /think-brake/overview` | 累计统计 + 正在跑的轮次 + 配置 |
+| `GET /think-brake/session?session=` | 单会话明细 |
+| `POST /think-brake/mode` | `{mode, session, persist?}` |
+| `POST /think-brake/config` | `{patch, session}`（白名单键） |
+| `POST /think-brake/reset` | 清零累计统计 |
 
-运行测试：
+## 测试
 
 ```powershell
 cd think-brake
-$env:DSH_HOME="$env:TEMP\tb-test-home"; node test-logic.mjs
-node test-render.mjs
-node test-render-data.mjs
+$env:DSH_HOME="C:\Users\L\AppData\Local\Temp\tb-test-home"
+node test-logic.mjs      # 26 项：预算/拦截/豁免/开关/路由/累计一致性
+node test-invisible.mjs  # 16 项：收口提示不进对话、走 agent 作用域段落
+node test-render.mjs     # 21 项：插槽注册与组件渲染
+node test-render-data.mjs # 27 项：四页签在有数据时的渲染内容
 ```
 
-## HTTP 接口（本机回环，仅供面板使用）
+共 **90 项**，全部通过。
 
-| 方法 | 路径 | 说明 |
-| --- | --- | --- |
-| GET | `/think-brake/state?session=` | 单会话实时状态 |
-| GET | `/think-brake/overview` | 累计统计 + 进行中的轮次 + 配置 |
-| GET | `/think-brake/session?session=` | 单会话历史轮次与单步曲线 |
-| POST | `/think-brake/mode` | `{mode, session, persist?}` 切换模式 |
-| POST | `/think-brake/config` | `{patch}` 改阈值（白名单键，写回 profile 配置） |
-| POST | `/think-brake/reset` | 清零累计统计 |
+## 文件
+
+| 文件 | 作用 |
+| --- | --- |
+| `index.js` | Host 侧：预算、收口、闸门、观测层、HTTP 路由、`/think` 命令 |
+| `client.js` | Client 侧：侧边栏图标、整页面板、composer 徽章、设置页 |
+| `cordis.patch.yml` | bundle 补丁：插入 `think-brake` 行 |
+| `locale/{zh,en}.json` | 显示元数据（标题/描述）与 UI 文案字典 |
+| `icon.svg` | 原创图标（速度表） |
+| `test-*.mjs` | 四套自测 |

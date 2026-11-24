@@ -21,16 +21,33 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { createRequire } from 'node:module'
 
 export const name = 'think-brake'
 export const inject = ['systemPrompt', 'tools', 'webServer']
 export const ROUTE = '/think-brake'
 
-// schemastery 只在 Host 运行时能解析到（它随 dsh 安装提供），
-// 在 workspace 里用 node 直接跑测试时解析不到，所以这里做成可选：
-// 解析失败就不导出 Config schema，插件其余功能不受影响。
-let z
-try { z = (await import('@deepseek-ai/schemastery')).default } catch { z = undefined }
+// schemastery 只在 Host 运行时能解析到（它随 dsh 安装提供）。
+// 注意：本地目录安装是 junction，Host 解析模块时用的是真实路径（workspace），
+// 所以裸 import 会失败。这里按几个候选位置解析，全都失败就不导出 Config，
+// 插件其余功能不受影响。
+function loadSchema() {
+  const bases = [
+    process.env.DSH_PROFILE_DIR && path.join(process.env.DSH_PROFILE_DIR, 'package.json'),
+    path.join(path.dirname(process.execPath), 'package.json'),
+    path.join(process.cwd(), 'package.json'),
+  ].filter(Boolean)
+  for (const base of bases) {
+    try {
+      const req = createRequire(base)
+      const mod = req('@deepseek-ai/schemastery')
+      const schema = mod?.default ?? mod
+      if (schema && typeof schema.object === 'function') return schema
+    } catch {}
+  }
+  return undefined
+}
+const z = loadSchema()
 
 const MODES = ['auto', 'remind', 'off']
 
@@ -1055,5 +1072,5 @@ export function apply(ctx, config) {
     registerCommand(ctx)
   }
 
-  debugLog(`loaded; mode=${read().mode} soft=${read().softSteps} hard=${read().hardSteps} inject=${typeof ctx.inject === 'function' ? 'yes' : 'no'} configEditor=${ctx.get?.('configEditor') ? 'yes' : 'no'} metrics=${fs.existsSync(metricsFile) ? 'loaded' : 'fresh'}`)
+  debugLog(`loaded; mode=${read().mode} soft=${read().softSteps} hard=${read().hardSteps} inject=${typeof ctx.inject === 'function' ? 'yes' : 'no'} configEditor=${ctx.get?.('configEditor') ? 'yes' : 'no'} schema=${z ? 'yes' : 'no'} metrics=${fs.existsSync(metricsFile) ? 'loaded' : 'fresh'}`)
 }
