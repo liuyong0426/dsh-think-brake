@@ -508,8 +508,12 @@
           h(B.StatCard, { title: '累计步数', value: fmtNum(lifetime.steps), unit: '步', hint: '平均 ' + (lifetime.turns ? (lifetime.steps / lifetime.turns).toFixed(1) : '0') + ' 步/轮' }),
           h(B.StatCard, { title: '累计工具调用', value: fmtNum(lifetime.toolCalls), unit: '次', hint: '拦截 ' + fmtNum(lifetime.denied) + ' 次' }),
           h(B.StatCard, { title: '累计思考', value: fmtNum(lifetime.reasoningChars), unit: '字符', hint: '可见输出 ' + fmtNum(lifetime.textChars) + ' 字符' }),
-          h(B.StatCard, { title: '估算节省', value: fmtNum(lifetime.avoided), unit: '步', hint: '相对历史基线的保守估计' }),
+          h(B.StatCard, { title: '估算节省', value: fmtNum(lifetime.avoided), unit: '步', hint: '估算值：相对历史基线推算，非对照实验，仅供参考' }),
         ))
+
+        body.push(h('div', { key: 'savedNote', style: Object.assign({}, S.muted, { marginTop: '8px', lineHeight: 1.5 }) },
+          '说明：「估算节省」= 未触发刹车时按历史基线（普通 25 步 / 短问答 8 步 / 复杂 60 步）应走的步数 − 实际步数。'
+          + '基线来自你过往会话日志的统计中位数，不是 A/B 对照实验，只能当量级参考，不能当成因果结论。'))
 
         var recent = (ov && ov.recentTurns) || []
         var tableHead = h('tr', null,
