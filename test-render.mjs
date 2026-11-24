@@ -83,7 +83,7 @@ function render(Comp, props) {
 }
 
 // ---- 检查注册 ----
-check('注册了 4 个插槽条目', registered.length === 4, registered.map((r) => r.reg.name))
+check('注册了 5 个插槽条目', registered.length === 5, registered.map((r) => r.reg.name))
 const byName = {}
 registered.forEach((r) => { byName[r.reg.name] = r })
 

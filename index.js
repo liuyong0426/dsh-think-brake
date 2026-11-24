@@ -468,13 +468,15 @@ export function apply(ctx, config) {
   })
 
   // 一轮结束时落一条记录：这是可视化面板「到底省了什么」的数据来源。
-  const finalizeTurn = (sid, st, turnNo, reason) => {
-    if (!st || st.turn < 0) return
+  const finalizeTurn = (sid, st, turnNo, reason, endSeq) => {
+    if (!st || st.turn < 0) return null
     const steps = usedSteps(st)
     const avoided = st.level >= 1 ? Math.max(0, baselineFor(st) - steps) : 0
     const record = {
       session: String(sid),
       turn: st.turn,
+      // 对话流里挂「本轮战报」时用结束序列号精确定位这一轮（比 turn 编号更稳）。
+      endSeq: Number.isFinite(endSeq) ? Number(endSeq) : -1,
       at: Date.now(),
       durationMs: Math.max(0, Date.now() - st.startedAt),
       steps,
@@ -506,6 +508,7 @@ export function apply(ctx, config) {
     metricsDirty = true
     flushMetrics()
     if (read().debug) debugLog(`turn finalized sid=${sid} turn=${st.turn} steps=${steps} calls=${st.toolCalls} chars=${st.reasoningChars} steered=${st.steered} denied=${st.denied} avoided=${avoided} reason=${record.endReason}`)
+    return record
   }
 
   // ---- 1. 系统提示：给推理长度一条常驻纪律 ----
@@ -524,10 +527,11 @@ export function apply(ctx, config) {
 
   // ---- 1b. 每 agent 的动态收口段落：只在这个 agent 的请求里出现，不进对话记录 ----
   // 这是「提醒不发给用户」的正解：文本走系统提示，用户看不到，也不会打断正在生成的回复。
-  ctx.effect(() => ctx.on('agent/created', (payload) => {
-    const agent = payload?.agent
+  const attachAgent = (agent) => {
     const sid = String(agent?.id ?? '')
-    if (!sid || !agent?.ctx?.effect) return
+    if (!sid || !agent?.ctx?.effect) return false
+    // 同一个 agent 只挂一次（agent/created 与启动时的存量扫描可能都命中）
+    if (agentSections.has(sid)) return true
     try {
       const disposer = agent.ctx.effect(() => agent.ctx.systemPrompt.section({
         name: 'think-brake-steer',
@@ -536,12 +540,33 @@ export function apply(ctx, config) {
           if (read().mode === 'off') return ''
           const text = steerText.get(sid)
           if (!text) return ''
+          // 走到这里说明这段文本真的进了这一次请求的系统提示（只有组装请求时才会调用 text()）。
+          if (read().debug) debugLog(`steer delivered sid=${sid} chars=${text.length}`)
           return text + '\n（以上是运行时的自查约束，不需要回复或确认。）'
         },
       }), `think-brake: steer section ${sid}`)
       agentSections.set(sid, disposer)
-    } catch (e) { debugLog(`agent section failed: ${e?.message || e}`) }
-  }), 'think-brake: agent sections')
+      if (read().debug) debugLog(`agent section attached sid=${sid}`)
+      return true
+    } catch (e) {
+      debugLog(`agent section failed sid=${sid}: ${e?.message || e}`)
+      return false
+    }
+  }
+
+  ctx.effect(() => ctx.on('agent/created', (payload) => { attachAgent(payload?.agent) }), 'think-brake: agent sections')
+
+  // 关键补充：插件是在会话已经跑起来之后才装的（或热重载），此时 agent/created 早就过去了，
+  // 只监听该事件会导致「存量会话永远拿不到收口提示」——现象就是刹车看起来完全没反应。
+  // 所以启动时把当前活着的 agent 全部补挂一遍。
+  ctx.effect(() => {
+    let attached = 0
+    try {
+      const live = ctx.get?.('agents')?.list?.() ?? []
+      for (const agent of live) if (attachAgent(agent)) attached += 1
+    } catch (e) { debugLog(`agent sweep failed: ${e?.message || e}`) }
+    debugLog(`agent sections swept; attached=${attached}`)
+  }, 'think-brake: attach existing agents')
 
   // 插件卸载时把留在 agent 作用域上的段落一起拆掉（否则会跟随 agent 生命周期泄漏）
   ctx.effect(() => () => {
@@ -590,7 +615,7 @@ export function apply(ctx, config) {
         // 本轮结束就撤掉收口提示，否则下一轮开头会带着上一轮的「已超预算」文本。
         steerText.delete(sid)
         if (st) {
-          finalizeTurn(sid, st, Number(event?.data?.turn ?? st.turn), event?.data?.reason)
+          finalizeTurn(sid, st, Number(event?.data?.turn ?? st.turn), event?.data?.reason, event?.seq)
           resetTurn(st, -1)
         }
       }
@@ -923,6 +948,31 @@ export function apply(ctx, config) {
     }
   }
 
+  // 对话流里的「本轮战报」：按 turn 结束序列号精确定位那一轮，
+  // 面板之外的即时反馈就靠它，避免用户为了看数字还要切到侧边栏。
+  const turnReport = (sid, seq) => {
+    const key = String(sid)
+    const s = metrics.sessions.get(key)
+    const list = s ? s.turns : []
+    const wanted = Number(seq)
+    let hit = null
+    if (Number.isFinite(wanted)) {
+      for (let i = list.length - 1; i >= 0; i -= 1) {
+        if (list[i].endSeq === wanted) { hit = list[i]; break }
+      }
+      if (!hit) {
+        for (let i = list.length - 1; i >= 0; i -= 1) {
+          const r = list[i]
+          if (r.endSeq >= 0 && r.endSeq <= wanted) { hit = r; break }
+        }
+      }
+    } else if (list.length) {
+      hit = list[list.length - 1]
+    }
+    if (!hit) return { found: false, turn: null }
+    return { found: true, turn: hit, baseline: { ...BASELINE } }
+  }
+
   // ---- 7. 本机 HTTP 路由：给面板、徽章与设置页取数 ----
   const localOnly = (req) => {
     if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(String(req.headers.host || ''))) return false
@@ -970,6 +1020,10 @@ export function apply(ctx, config) {
           return json(200, sessionDetail(sid))
         }
 
+        if (req.method === 'GET' && tail === '/turn') {
+          return json(200, turnReport(sid, url.searchParams.get('seq')))
+        }
+
         if (req.method === 'POST' && tail === '/reset') {
           metrics.since = Date.now()
           metrics.lifetime = { turns: 0, steps: 0, toolCalls: 0, denied: 0, steered: 0, reasoningChars: 0, textChars: 0, avoided: 0 }
@@ -1002,7 +1056,7 @@ export function apply(ctx, config) {
           let body = {}
           try { body = JSON.parse((await readBody(req)) || '{}') } catch {}
           const patch = body.patch && typeof body.patch === 'object' ? body.patch : {}
-          const allowed = ['mode', 'softSteps', 'softToolCalls', 'hardSteps', 'hardToolCalls', 'repeatLimit', 'reasoningCharBudget', 'complexMultiplier', 'shortSoftSteps', 'shortHardSteps']
+          const allowed = ['mode', 'softSteps', 'softToolCalls', 'hardSteps', 'hardToolCalls', 'repeatLimit', 'reasoningCharBudget', 'complexMultiplier', 'shortSoftSteps', 'shortHardSteps', 'debug']
           const clean = {}
           for (const key of allowed) if (patch[key] !== undefined) clean[key] = patch[key]
           if (Object.keys(clean).length === 0) return json(400, { error: 'nothing_to_save' })

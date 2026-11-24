@@ -44,6 +44,17 @@
 
 另有 **composer 左侧徽章**（显示「自动 / 仅提醒 / 关」和当前 `步数/硬上限`，点击循环切换）与 **设置 → 思考刹车** 页。
 
+### 对话内的「本轮战报」
+
+每一轮结束时，对话流末尾（该轮的操作按钮行之前）会贴一张小卡片：
+
+```
+本轮战报   第 4 轮 · 复杂任务 · 21m  · 触发过刹车
+[步数 109] [工具 88] [思考 201.7k 字符] [拦截 3] [估算少走 …]
+```
+
+它按**该轮结束事件的序列号**精确定位（不是按 turn 编号猜），所以回滚、分支、历史会话里都不会贴错轮次。没有数据或定位不到时组件返回 `null`，不会留空壳。好处是不用切到侧边栏就能看到「这一轮到底花了多少」——刹车有没有生效，在对话里直接可见。
+
 数据落盘在 `$DSH_HOME/think-brake/metrics.json`（每 10 秒与每轮结束时写入）。
 
 ## 用法
@@ -87,6 +98,7 @@
 | `GET /think-brake/state?session=` | 当前会话本轮快照 |
 | `GET /think-brake/overview` | 累计统计 + 正在跑的轮次 + 配置 |
 | `GET /think-brake/session?session=` | 单会话明细 |
+| `GET /think-brake/turn?session=&seq=` | 某一轮的战报（按 turn 结束序列号定位，供对话内卡片用） |
 | `POST /think-brake/mode` | `{mode, session, persist?}` |
 | `POST /think-brake/config` | `{patch, session}`（白名单键） |
 | `POST /think-brake/reset` | 清零累计统计 |
@@ -100,20 +112,21 @@ node test-logic.mjs      # 26 项：预算/拦截/豁免/开关/路由/累计一
 node test-invisible.mjs  # 16 项：收口提示不进对话、走 agent 作用域段落
 node test-render.mjs     # 21 项：插槽注册与组件渲染
 node test-render-data.mjs # 27 项：四页签在有数据时的渲染内容
+node test-turn.mjs       # 21 项：对话内「本轮战报」卡片与 /turn 路由
 ```
 
-共 **90 项**，全部通过。
+共 **111 项**，全部通过。
 
 ## 文件
 
 | 文件 | 作用 |
 | --- | --- |
 | `index.js` | Host 侧：预算、收口、闸门、观测层、HTTP 路由、`/think` 命令 |
-| `client.js` | Client 侧：侧边栏图标、整页面板、composer 徽章、设置页 |
+| `client.js` | Client 侧：侧边栏图标、整页面板、composer 徽章、对话内战报、设置页 |
 | `cordis.patch.yml` | bundle 补丁：插入 `think-brake` 行 |
 | `locale/{zh,en}.json` | 显示元数据（标题/描述）与 UI 文案字典 |
 | `icon.svg` | 原创图标（速度表） |
-| `test-*.mjs` | 四套自测 |
+| `test-*.mjs` | 五套自测 |
 
 ## 视觉验证（无头浏览器）
 

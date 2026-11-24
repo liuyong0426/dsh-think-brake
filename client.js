@@ -763,6 +763,93 @@
     }
   }
 
+  // 每轮结束时贴在对话流里的一张小卡片：本轮用了多少步/多少调用/想了多少字，
+  // 以及是否触发过刹车、估算少走了几步。数据来自 /think-brake/turn（按结束 seq 定位）。
+  function makeTurnReport(React, S) {
+    var h = React.createElement
+    // 自带样式，不依赖面板的样式表：这张卡片挂在对话流里，必须能独立渲染。
+    var W = {
+      report: {
+        margin: '6px 0 2px',
+        padding: '8px 10px',
+        border: '1px solid var(--dsw-alias-border-l1)',
+        borderRadius: '8px',
+        background: 'var(--dsw-alias-bg-layer-1)',
+      },
+      head: { display: 'flex', alignItems: 'baseline', gap: '8px', flexWrap: 'wrap' },
+      title: { fontSize: '12px', fontWeight: 600, color: 'var(--dsw-alias-label-primary)' },
+      meta: { fontSize: '11px', color: 'var(--dsw-alias-label-secondary)' },
+      chips: { display: 'flex', gap: '6px', flexWrap: 'wrap', marginTop: '6px' },
+      chip: {
+        fontSize: '11px', lineHeight: '18px', padding: '0 6px', borderRadius: '4px',
+        color: 'var(--dsw-alias-label-secondary)', background: 'var(--dsw-alias-bg-layer-2)',
+        fontVariantNumeric: 'tabular-nums',
+      },
+      chipWarn: {
+        fontSize: '11px', lineHeight: '18px', padding: '0 6px', borderRadius: '4px',
+        color: 'var(--dsw-alias-state-warn-primary)', background: 'var(--dsw-alias-bg-layer-2)',
+        fontVariantNumeric: 'tabular-nums',
+      },
+      chipOk: {
+        fontSize: '11px', lineHeight: '18px', padding: '0 6px', borderRadius: '4px',
+        color: 'var(--dsw-alias-state-success-primary)', background: 'var(--dsw-alias-bg-layer-2)',
+        fontVariantNumeric: 'tabular-nums',
+      },
+      note: { marginTop: '6px', fontSize: '10px', color: 'var(--dsw-alias-label-secondary)' },
+    }
+
+    function pickTurnNo(turn) {
+      if (!turn) return 0
+      if (typeof turn === 'number') return turn
+      var cand = [turn.turn, turn.number, turn.index, turn.id]
+      for (var i = 0; i < cand.length; i += 1) if (typeof cand[i] === 'number') return cand[i]
+      return 0
+    }
+
+    return function TurnReport(props) {
+      var sid = props && props.sessionId ? String(props.sessionId) : ''
+      var seq = props && typeof props.seq === 'number' ? props.seq : -1
+      var state = React.useState(null)
+      var data = state[0]
+      var setData = state[1]
+
+      React.useEffect(function () {
+        if (!sid || seq < 0) return undefined
+        var alive = true
+        getJson('/think-brake/turn?session=' + encodeURIComponent(sid) + '&seq=' + encodeURIComponent(String(seq)))
+          .then(function (d) { if (alive) setData(d || null) })
+        return function () { alive = false }
+      }, [sid, seq])
+
+      if (!data || !data.found || !data.turn) return null
+      var t = data.turn
+      var turnNo = pickTurnNo(props.turn) || t.turn || 0
+      var braked = (t.steered || 0) > 0 || (t.denied || 0) > 0
+      var chips = []
+      chips.push(h('span', { key: 'steps', style: W.chip }, '步数 ' + fmtNum(t.steps || 0)))
+      chips.push(h('span', { key: 'calls', style: W.chip }, '工具 ' + fmtNum(t.toolCalls || 0)))
+      chips.push(h('span', { key: 'think', style: W.chip }, '思考 ' + fmtNum(t.reasoningChars || 0) + ' 字符'))
+      if (t.denied) chips.push(h('span', { key: 'deny', style: W.chipWarn }, '拦截 ' + fmtNum(t.denied)))
+      else if (t.steered) chips.push(h('span', { key: 'steer', style: W.chipWarn }, '提醒 ' + fmtNum(t.steered)))
+      if (t.avoided > 0) chips.push(h('span', { key: 'avoid', style: W.chipOk }, '估算少走 ' + fmtNum(t.avoided) + ' 步'))
+
+      return h('div', { style: W.report },
+        h('div', { style: W.head },
+          h('span', { style: W.title }, '本轮战报'),
+          h('span', { style: W.meta },
+            (turnNo ? '第 ' + turnNo + ' 轮 · ' : '') +
+            (t.complex ? '复杂任务' : t.short ? '短问答' : '普通任务') +
+            (t.durationMs ? ' · ' + fmtDuration(t.durationMs) : '') +
+            (braked ? ' · 触发过刹车' : '')),
+        ),
+        h('div', { style: W.chips }, chips),
+        t.avoided > 0
+          ? h('div', { style: W.note }, '「估算少走」是按历史基线推算的量级参考，不是对照实验结论。')
+          : null,
+      )
+    }
+  }
+
   function factory(require) {
     var React = null
     try { React = require('react') } catch (e) { React = null }
@@ -775,6 +862,7 @@
       var Icon = makePanelIcon(React)
       var Panel = makePanel(React, S, B)
       var Settings = makeSettings(React, S)
+      var TurnReport = makeTurnReport(React, S)
 
       // 侧边栏图标：点开进入整页面板
       ctx.slots.inject('sidebar.panellist', function () {
@@ -789,6 +877,11 @@
       // composer 左侧三态徽章
       ctx.slots.inject('conversation.input.left', function () {
         return ctx.slots.register({ name: 'conversation.input.left', id: 'think-brake', order: 12, label: '思考刹车' }, Badge)
+      })
+
+      // 每轮结束时的对话内战报
+      ctx.slots.inject('conversation.chat.turnTail', function () {
+        return ctx.slots.register({ name: 'conversation.chat.turnTail', id: 'think-brake', order: 30, label: '思考刹车' }, TurnReport)
       })
 
       // 设置页

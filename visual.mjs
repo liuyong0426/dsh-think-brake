@@ -123,6 +123,10 @@ var OV = { since: Date.now()-86400000, config:CFG, state:SNAP,
             { id:'session-demo-0002', turns:1, steps:6, toolCalls:5, reasoningChars:8400, avoided:2, denied:0, firstAt:Date.now()-8000000, lastAt:Date.now()-7200000 }],
   stats:{ steered:9, denied:41, hardStops:2 }, persisted:true };
 var DETAIL = { id:SID, turns:[{turn:3,steps:17,toolCalls:22,reasoningChars:63038,steered:2,denied:3,avoided:8,complex:true,short:false}], stepSeries:[{turn:3,step:17,chars:2400}], tools:[{name:'pwsh',calls:9}] };
+var TURN = { found:true, baseline:{normal:25,short:8,complex:60},
+  turn:{ session:SID, turn:3, at:Date.now()-60000, endSeq:4242, durationMs:12*60*1000,
+    steps:17, toolCalls:22, reasoningChars:63038, textChars:2210, level:1, steered:2, denied:3,
+    complex:true, short:false, avoided:8, endReason:'completed' } };
 var __fetches = window.__fetches = [];
 window.fetch = function(url){
   __fetches.push(String(url));
@@ -130,6 +134,7 @@ window.fetch = function(url){
   if (url.indexOf('/think-brake/overview') === 0) body = OV;
   else if (url.indexOf('/think-brake/state') === 0) body = SNAP;
   else if (url.indexOf('/think-brake/session') === 0) body = DETAIL;
+  else if (url.indexOf('/think-brake/turn') === 0) body = TURN;
   else if (url.indexOf('/think-brake/reset') === 0) body = { ok:true };
   else if (url.indexOf('/think-brake/mode') === 0) body = { ok:true, state:SNAP };
   else if (url.indexOf('/think-brake/config') === 0) body = { ok:true, persisted:true };
@@ -155,7 +160,8 @@ try {
   mod.factory(function(id){ if (id === 'react') return window.React; throw new Error('unexpected require: ' + id); }).apply(ctx);
 
   function find(name, key){ return regs.filter(function(r){ return r.reg.name === name && (key === undefined || r.reg.key === key) })[0] }
-  var icon = find('sidebar.panellist'), panel = find('main'), badge = find('conversation.input.left'), settings = find('settings.section');
+  var icon = find('sidebar.panellist'), panel = find('main'), badge = find('conversation.input.left'),
+      settings = find('settings.section'), tail = find('conversation.chat.turnTail');
 
   var h = window.React.createElement;
   function Root(){
@@ -165,9 +171,11 @@ try {
         h(icon.Comp, { size:24, active:true }), h(icon.Comp, { size:24, active:false }))),
       h('div', { className:'hd' }, '2 · composer 左侧徽章'),
       h('div', { className:'box' }, h('div', { className:'row' }, h(badge.Comp, { sessionId: SID }))),
-      h('div', { className:'hd' }, '3 · 侧边栏整页面板（实时 / 历史 / 工具 / 设置）'),
+      h('div', { className:'hd' }, '3 · 对话内的「本轮战报」卡片'),
+      h('div', { className:'box' }, h(tail.Comp, { sessionId: SID, seq: 4242, turn: { turn: 3 }, openFile: function(){} })),
+      h('div', { className:'hd' }, '4 · 侧边栏整页面板（实时 / 历史 / 工具 / 设置）'),
       h('div', { className:'box' }, h(panel.Comp, {})),
-      h('div', { className:'hd' }, '4 · 设置页独立条目'),
+      h('div', { className:'hd' }, '5 · 设置页独立条目'),
       h('div', { className:'box' }, h(settings.Comp, {})),
     );
   }
