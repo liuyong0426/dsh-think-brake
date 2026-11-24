@@ -963,7 +963,9 @@ export function apply(ctx, config) {
       if (!hit) {
         for (let i = list.length - 1; i >= 0; i -= 1) {
           const r = list[i]
-          if (r.endSeq >= 0 && r.endSeq <= wanted) { hit = r; break }
+          const rSeq = Number.isFinite(r.endSeq) ? r.endSeq : -1
+          // 旧记录（升级前落的、或没有 endSeq 的）也参与回退，否则老轮次永远贴不出战报。
+          if (rSeq < 0 || rSeq <= wanted) { hit = r; break }
         }
       }
     } else if (list.length) {
