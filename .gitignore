@@ -1,6 +1,11 @@
 metrics.json
 debug.log
 node_modules/
-# 视觉验证产物（由 visual.mjs 生成，不入库）
+# 视觉验证产物（由 visual.mjs / snap.mjs 生成，不入库）
 visual.html
 visual*.png
+lazy-*.png
+shot-*.png
+# 一次性 CDP 探针脚本（验证用，非运行时）
+probe*.mjs
+shot2.mjs

@@ -674,7 +674,15 @@
         body.push(h('div', { key: 'notice', style: { marginTop: '10px', fontSize: '12px', color: 'var(--dsw-alias-label-secondary)' } }, notice))
       }
 
-      return h('div', { style: { padding: '20px 22px', display: 'flex', flexDirection: 'column', height: '100%', overflowY: 'auto', boxSizing: 'border-box' } },
+      // 面板根节点加一层毛玻璃底衬：有的 profile 给主面板套了半透明壁纸（如懒人板的
+      // dafeiyu-wallpaper），卡片自身的 bg-layer-1 只有 ~0.35 透明度，压在亮色壁纸上会看不清字。
+      // 用 backdrop blur 而不是写死颜色，既能保证可读性，又能跟随任何主题。
+      return h('div', { style: {
+        padding: '20px 22px', display: 'flex', flexDirection: 'column', height: '100%', overflowY: 'auto', boxSizing: 'border-box',
+        background: 'var(--dsw-alias-bg-base)',
+        backdropFilter: 'blur(18px) saturate(1.05)',
+        WebkitBackdropFilter: 'blur(18px) saturate(1.05)',
+      } },
         header, tabBar,
         h('div', { style: { display: 'flex', flexDirection: 'column', paddingBottom: '24px' } }, body),
       )

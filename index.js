@@ -31,16 +31,70 @@ export const ROUTE = '/think-brake'
 // 注意：本地目录安装是 junction，Host 解析模块时用的是真实路径（workspace），
 // 所以裸 import 会失败。这里按几个候选位置解析，全都失败就不导出 Config，
 // 插件其余功能不受影响。
+//
+// 候选位置要覆盖两种装法：
+//   1. npm/桌面版：`%APPDATA%\npm\node_modules\@deepseek-ai\dsh\node_modules\@deepseek-ai\...`
+//   2. 绿色/懒人版：`<root>\app\<ver>\node_modules\@deepseek-ai\...`（profile 里没有这些包）
+// 所以除了 createRequire 的几个 base，还要沿宿主入口/execPath/cwd 往上逐级找 node_modules。
+function hostRoots() {
+  const roots = []
+  const push = (p) => { if (p && !roots.includes(p)) roots.push(p) }
+  const anchors = []
+  try { if (process.argv[1]) anchors.push(path.dirname(path.resolve(process.argv[1]))) } catch {}
+  try { anchors.push(path.dirname(process.execPath)) } catch {}
+  try { anchors.push(process.cwd()) } catch {}
+  if (process.env.DSH_PROFILE_DIR) push(process.env.DSH_PROFILE_DIR)
+  if (process.env.DSH_HOME) {
+    push(process.env.DSH_HOME)
+    try {
+      for (const name of fs.readdirSync(path.join(process.env.DSH_HOME, 'profiles'))) {
+        push(path.join(process.env.DSH_HOME, 'profiles', name))
+      }
+    } catch {}
+  }
+  if (process.env.APPDATA) {
+    push(path.join(process.env.APPDATA, 'npm', 'node_modules', '@deepseek-ai', 'dsh'))
+    push(path.join(process.env.APPDATA, 'npm', 'node_modules'))
+  }
+  // 从每个锚点逐级上溯，收集所有 node_modules（最多 8 层，避免走到盘根）
+  for (const anchor of anchors) {
+    let dir = anchor
+    for (let i = 0; i < 8; i += 1) {
+      push(path.join(dir, 'node_modules'))
+      const up = path.dirname(dir)
+      if (up === dir) break
+      dir = up
+    }
+  }
+  return roots
+}
+
 function loadSchema() {
-  const bases = [
-    process.env.DSH_PROFILE_DIR && path.join(process.env.DSH_PROFILE_DIR, 'package.json'),
-    path.join(path.dirname(process.execPath), 'package.json'),
-    path.join(process.cwd(), 'package.json'),
-  ].filter(Boolean)
+  // ① 先按 Node 的解析规则试几个 base（能找到 package.json 的地方）
+  const bases = []
+  if (process.env.DSH_PROFILE_DIR) bases.push(path.join(process.env.DSH_PROFILE_DIR, 'package.json'))
+  try { if (process.argv[1]) bases.push(path.join(path.dirname(path.resolve(process.argv[1])), 'package.json')) } catch {}
+  bases.push(path.join(path.dirname(process.execPath), 'package.json'))
+  bases.push(path.join(process.cwd(), 'package.json'))
   for (const base of bases) {
     try {
       const req = createRequire(base)
       const mod = req('@deepseek-ai/schemastery')
+      const schema = mod?.default ?? mod
+      if (schema && typeof schema.object === 'function') return schema
+    } catch {}
+  }
+  // ② 再按目录结构直接找入口文件（绿色版没有 package.json 可挂靠时走这条）
+  for (const root of hostRoots()) {
+    const dir = path.join(root, '@deepseek-ai', 'schemastery')
+    try {
+      const pkg = JSON.parse(fs.readFileSync(path.join(dir, 'package.json'), 'utf8'))
+      const dot = pkg.exports?.['.']
+      const rel = typeof dot === 'string' ? dot : (dot?.import || dot?.default || pkg.module || pkg.main)
+      if (!rel) continue
+      const file = path.join(dir, String(rel).replace(/^\.\//, ''))
+      if (!fs.existsSync(file)) continue
+      const mod = createRequire(file)(file)
       const schema = mod?.default ?? mod
       if (schema && typeof schema.object === 'function') return schema
     } catch {}
