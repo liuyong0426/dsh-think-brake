@@ -1,3 +1,6 @@
 metrics.json
 debug.log
 node_modules/
+# 视觉验证产物（由 visual.mjs 生成，不入库）
+visual.html
+visual*.png

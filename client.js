@@ -140,19 +140,27 @@
       }
       var max = 1
       for (var i = 0; i < data.length; i++) { var v = Number(data[i].chars) || 0; if (v > max) max = v }
+      var budget = Number(props.budget) || 0
+      // 预算虚线要始终可见：纵轴上限取「数据峰值」和「预算」的较大者，
+      // 否则单步都没超预算时虚线会掉出画布，反而看不到参考线。
+      var scale = Math.max(max, budget > 0 ? budget : 0)
       var pad = 4
+      var top = 18 // 顶部留出「峰值」文字的位置，避免文字压在曲线上
+      var plot = H - pad - top
       var stepX = data.length > 1 ? (W - pad * 2) / (data.length - 1) : 0
       var pts = []
       for (var j = 0; j < data.length; j++) {
-        var y = H - pad - ((Number(data[j].chars) || 0) / max) * (H - pad * 2)
+        var y = H - pad - ((Number(data[j].chars) || 0) / scale) * plot
         pts.push((pad + j * stepX).toFixed(1) + ',' + y.toFixed(1))
       }
-      var budget = Number(props.budget) || 0
-      var budgetY = budget > 0 && budget <= max ? (H - pad - (budget / max) * (H - pad * 2)).toFixed(1) : null
-      return h('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', height: H, preserveAspectRatio: 'none', style: { display: 'block' } },
-        budgetY ? h('line', { x1: pad, x2: W - pad, y1: budgetY, y2: budgetY, stroke: 'var(--dsw-alias-state-warn-primary)', strokeWidth: 1, strokeDasharray: '4 3', opacity: 0.8 }) : null,
-        h('polyline', { points: pts.join(' '), fill: 'none', stroke: 'var(--dsw-alias-brand-primary)', strokeWidth: 1.6, strokeLinejoin: 'round' }),
-        h('text', { x: pad, y: 12, fontSize: 10, fill: 'var(--dsw-alias-label-secondary)' }, '峰值 ' + fmtNum(max) + ' 字符'),
+      var budgetY = budget > 0 ? (H - pad - (budget / scale) * plot).toFixed(1) : null
+      // 文字不放进 SVG：viewBox 被拉伸到 100% 宽时，SVG 内的 font-size 会跟着放大到很夸张。
+      return h('div', null,
+        h('div', { style: { fontSize: '11px', color: 'var(--dsw-alias-label-secondary)', marginBottom: '2px' } }, '峰值 ' + fmtNum(max) + ' 字符'),
+        h('svg', { viewBox: '0 0 ' + W + ' ' + H, width: '100%', height: H, preserveAspectRatio: 'none', style: { display: 'block' } },
+          budgetY ? h('line', { x1: pad, x2: W - pad, y1: budgetY, y2: budgetY, stroke: 'var(--dsw-alias-state-warn-primary)', strokeWidth: 1, strokeDasharray: '4 3', opacity: 0.8 }) : null,
+          h('polyline', { points: pts.join(' '), fill: 'none', stroke: 'var(--dsw-alias-brand-primary)', strokeWidth: 1.6, strokeLinejoin: 'round' }),
+        ),
       )
     }
 

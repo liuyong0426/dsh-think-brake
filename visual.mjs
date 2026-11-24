@@ -32,7 +32,7 @@ body{margin:0;background:var(--dsw-alias-bg-base);font-family:-apple-system,"Seg
 <script>
 // ---- 最小 React 运行时：createElement / useState / useEffect / useRef ----
 (function(){
-  var instances = {}, pending = [], scheduled = false, rootEl = null, rootVNode = null;
+  var instances = {}, pending = [], scheduled = false, rootEl = null, rootVNode = null, svgDepth = 0;
   var counter = 0;
   function flatten(list, out){ out = out || []; for (var i=0;i<list.length;i++){ var c=list[i]; if (Array.isArray(c)) flatten(c,out); else if (c!==null && c!==undefined && c!==false && c!==true) out.push(c); } return out; }
   function createElement(type, props){
@@ -65,17 +65,22 @@ body{margin:0;background:var(--dsw-alias-bg-base);font-family:-apple-system,"Seg
     if (typeof node.type === 'function') {
       return toDom(node.type(Object.assign({}, node.props, { children: node.children })));
     }
-    var el = document.createElement(node.type);
+    var SVGNS = 'http://www.w3.org/2000/svg';
+    var inSvg = node.type === 'svg' || svgDepth > 0;
+    var el = inSvg ? document.createElementNS(SVGNS, node.type) : document.createElement(node.type);
+    if (node.type === 'svg') svgDepth++;
     var p = node.props || {};
     Object.keys(p).forEach(function(k){
       if (k === 'children' || k === 'key') return;
       if (k === 'style' && p[k] && typeof p[k] === 'object') { Object.keys(p[k]).forEach(function(sk){ if (p[k][sk] !== undefined && p[k][sk] !== null) el.style[sk] = p[k][sk]; }); return; }
       if (k === 'className') { el.className = p[k]; return; }
+      if (k === 'defaultValue') { el.value = p[k]; el.setAttribute('value', p[k]); return; }
       if (/^on[A-Z]/.test(k)) { el.addEventListener(k.slice(2).toLowerCase(), p[k]); return; }
       if (p[k] === undefined || p[k] === null || p[k] === false) return;
       el.setAttribute(k, p[k] === true ? '' : p[k]);
     });
     (node.children || []).forEach(function(c){ el.appendChild(toDom(c)); });
+    if (node.type === 'svg') svgDepth--;
     return el;
   }
 
@@ -204,6 +209,17 @@ console.log(info.result.value)
 const shot = await S('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })
 fs.writeFileSync(path.join(HERE, 'visual.png'), Buffer.from(shot.data, 'base64'))
 console.log('saved visual.png', fs.statSync(path.join(HERE, 'visual.png')).size, 'bytes')
+
+// 逐个页签截图：点按钮 → 等一轮渲染 → 截图
+for (const tab of ['历史', '工具']) {
+  await S('Runtime.evaluate', { expression: `(function(){var bs=[].slice.call(document.querySelectorAll('button'));var t=bs.filter(function(b){return b.textContent.trim()===${JSON.stringify(tab)}})[0];if(t)t.click();return !!t})()`, returnByValue: true })
+  await sleep(2500)
+  const s2 = await S('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true })
+  const name = tab === '历史' ? 'visual-history.png' : 'visual-tools.png'
+  fs.writeFileSync(path.join(HERE, name), Buffer.from(s2.data, 'base64'))
+  const txt = await S('Runtime.evaluate', { expression: 'document.body.innerText.slice(0,1500)', returnByValue: true })
+  console.log('--- ' + tab + ' ---\n' + txt.result.value)
+}
 if (logs.length) console.log(logs.slice(0, 20).join('\n'))
 ws.close(); child.kill()
 try { fs.rmSync(profile, { recursive: true, force: true }) } catch {}
