@@ -114,3 +114,19 @@ node test-render-data.mjs # 27 项：四页签在有数据时的渲染内容
 | `locale/{zh,en}.json` | 显示元数据（标题/描述）与 UI 文案字典 |
 | `icon.svg` | 原创图标（速度表） |
 | `test-*.mjs` | 四套自测 |
+
+## 视觉验证（无头浏览器）
+
+DSH Web 需要 URL 里的 `?token=`，无头浏览器直接打开会 401。因此 `visual.mjs` 走「真实浏览器 + 真实 client.js + 最小 React 运行时」：
+
+1. 生成 `visual.html`，注入全套 `--dsw-alias-*` 浅色 token；
+2. 内置一个最小 React（`createElement` / `useState` / `useEffect`，支持函数组件递归、SVG 命名空间、style 对象、`defaultValue`）；
+3. `fetch('./client.js')` 加载真实客户端代码，用假 `__ModuleLoader__` 截获 factory、假 `ctx.slots` 收集注册项；
+4. 假 `fetch` 返回演示数据，把四个挂载点（侧边栏图标 / 徽章 / 面板四页签 / 设置页）渲染到一页；
+5. 原生 CDP（Node 内置 `WebSocket`，无 npm 依赖）连本机 Playwright 自带 chromium，逐页签截图。
+
+```powershell
+node visual.mjs   # 产出 visual.png / visual-history.png / visual-tools.png
+```
+
+产物不入库（见 `.gitignore`）。这套验证能确认布局、配色 token、图表、表格、输入框预填值是否正确，但**不是 DSH 外壳内**的真实渲染环境，最终观感仍建议在应用里扫一眼。
