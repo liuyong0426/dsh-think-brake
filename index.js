@@ -1011,9 +1011,24 @@ export function apply(ctx, config) {
     const wanted = Number(seq)
     let hit = null
     if (Number.isFinite(wanted)) {
+      // 1) 精确命中（某些宿主会把 turnTail 的 seq 直接给成 turn/end 的 seq）
       for (let i = list.length - 1; i >= 0; i -= 1) {
         if (list[i].endSeq === wanted) { hit = list[i]; break }
       }
+      // 2) turnTail 的 seq 是「本轮尾部节点」的序列号，比 turn/end 事件早几个事件
+      //    （实测 seq=33 对应 endSeq=35），所以取「结束序列号 >= 该位置」里最早的一条。
+      //    序列号单调递增，因此这就是当前这一轮，不会误配到别的轮次。
+      if (!hit) {
+        let best = null
+        for (let i = 0; i < list.length; i += 1) {
+          const r = list[i]
+          const rSeq = Number(r.endSeq)
+          if (!Number.isFinite(rSeq) || rSeq < 0) continue
+          if (rSeq >= wanted && (best === null || rSeq < Number(best.endSeq))) best = r
+        }
+        hit = best
+      }
+      // 3) 兜底：已经结束的旧轮次重新渲染时，取最近一条早于该位置的记录
       if (!hit) {
         for (let i = list.length - 1; i >= 0; i -= 1) {
           const r = list[i]
