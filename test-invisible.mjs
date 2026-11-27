@@ -95,7 +95,7 @@ check('轮次结束后段落清空', calls.agentSections[0].text() === '')
 check('常驻纪律段落 order=900', calls.sections[0]?.order === 900)
 check('常驻纪律段落讲推理纪律', calls.sections[0].text().includes('推理纪律'))
 check('HTTP 路由已注册', calls.route?.kind === 'prefix' && calls.route?.path === ROUTE)
-check('manifest name/inject 正确', name === 'think-brake' && inject.includes('systemPrompt'))
+check('manifest name/inject 正确', name === '@liuyong0426/dsh-think-brake' && inject.includes('systemPrompt'))
 
 console.log(`\n${pass} passed, ${fail} failed`)
 process.exit(fail === 0 ? 0 : 1)

@@ -52,7 +52,7 @@ const run = new Function('window', 'document', 'fetch', source)
 run(globalThis.window, globalThis.document, globalThis.fetch)
 
 if (!moduleFactory) throw new Error('client.js 没有调用 __ModuleLoader__.load')
-if (moduleFactory.id !== 'think-brake') throw new Error('模块 id 不是 think-brake：' + moduleFactory.id)
+if (moduleFactory.id !== '@liuyong0426/dsh-think-brake') throw new Error('模块 id 不是 @liuyong0426/dsh-think-brake：' + moduleFactory.id)
 
 const mod = moduleFactory.factory((name) => {
   if (name === 'react') return React

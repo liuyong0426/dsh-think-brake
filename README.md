@@ -2,6 +2,33 @@
 
 给 DSH 的「单轮探索」装一个刹车，压掉所谓的「雷霆大思考」，同时不碰全局思考档位、不降低复杂任务的质量。附带一个可视化面板，让你看见到底省掉了什么。
 
+## 安装
+
+> **当前状态**：npm 包 `@liuyong0426/dsh-think-brake` 还没发布，**从源码安装现在就能用**；npm 安装命令等首次发布后再启用。
+
+### 从源码安装（现在可用）
+
+```bash
+git clone https://github.com/liuyong0426/dsh-think-brake.git
+cd dsh-think-brake
+```
+
+然后在 DSH 桌面版「插件 → 添加插件」里填本仓库目录路径（以 link 方式安装），启用后重启 DSH 生效。插件不依赖构建步骤，也不需要 `pnpm install`。
+
+### 从 npm 安装（发布后可用）
+
+DSH 桌面版：**插件 → 添加插件**，输入 `@liuyong0426/dsh-think-brake`，安装后启用。
+
+命令行（`dsh web` 等其他 profile）：
+
+```bash
+dsh plugin --profile web add @liuyong0426/dsh-think-brake@latest
+```
+
+### 本地开发时不要和发布版撞名
+
+本仓库的包名就是发布名 `@liuyong0426/dsh-think-brake`，`cordis.patch.yml` 里的 `name` 与 `client.js` 里 `__ModuleLoader__.load({ id })` 的模块 id 也都是这个名字。以 link 方式装本地目录时，profile 里只会有这一份包，不会和将来从 npm 装的同名包并存冲突。如果你在同一个 profile 里同时保留了旧的无 scope 版本（`think-brake`），先卸载它再装本包。
+
 ## 为什么做这个（诊断依据）
 
 在本地 79 个会话日志、7254 条 assistant 消息上做的量化诊断：
@@ -110,12 +137,12 @@ cd think-brake
 $env:DSH_HOME="C:\Users\L\AppData\Local\Temp\tb-test-home"
 node test-logic.mjs      # 26 项：预算/拦截/豁免/开关/路由/累计一致性
 node test-invisible.mjs  # 16 项：收口提示不进对话、走 agent 作用域段落
-node test-render.mjs     # 21 项：插槽注册与组件渲染
-node test-render-data.mjs # 27 项：四页签在有数据时的渲染内容
+node test-render.mjs     # 24 项：插槽注册与组件渲染
+node test-render-data.mjs # 38 项：四页签在有数据时的渲染内容
 node test-turn.mjs       # 21 项：对话内「本轮战报」卡片与 /turn 路由
 ```
 
-共 **111 项**，全部通过。
+共 **125 项**，全部通过。
 
 ## 文件
 

@@ -1277,5 +1277,5 @@
     return { apply: apply, inject: ['slots'], name: 'think-brake' }
   }
 
-  window.__ModuleLoader__.load({ id: 'think-brake', factory: factory })
+  window.__ModuleLoader__.load({ id: '@liuyong0426/dsh-think-brake', factory: factory })
 })()

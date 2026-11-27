@@ -1,5 +1,5 @@
 {
-  "name": "think-brake",
+  "name": "@liuyong0426/dsh-think-brake",
   "version": "1.0.0",
   "description": "Curb runaway exploration: per-turn step and tool-call budgets, progressive convergence steering, and a read-only tool gate.",
   "type": "module",
@@ -39,6 +39,9 @@
     "README.md",
     "LICENSE"
   ],
+  "publishConfig": {
+    "access": "public"
+  },
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

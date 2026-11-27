@@ -24,7 +24,7 @@ import path from 'node:path'
 import { createRequire } from 'node:module'
 import { scanHistory, aggregate, sliceRange, RANGES } from './history.js'
 
-export const name = 'think-brake'
+export const name = '@liuyong0426/dsh-think-brake'
 export const inject = ['systemPrompt', 'tools', 'webServer']
 export const ROUTE = '/think-brake'
 

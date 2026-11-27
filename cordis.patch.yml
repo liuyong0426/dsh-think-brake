@@ -1,4 +1,4 @@
 # think-brake — DSH bundle patch
 - insert:
     - id: think-brake
-      name: think-brake
+      name: '@liuyong0426/dsh-think-brake'
