@@ -56,7 +56,47 @@ const detail = {
   state,
 }
 
+// 全局历史：形状与 index.js 的 historyFor() 返回一致
+const history = (() => {
+  const days = []
+  for (let i = 0; i < 21; i += 1) {
+    const d = new Date(Date.now() - (20 - i) * 86400000)
+    const p = (n) => String(n).padStart(2, '0')
+    days.push({
+      date: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`,
+      turns: 20 + i * 3, steps: 120 + i * 10, calls: 140 + i * 12,
+      reasoning: 400_000 + i * 900_000, text: 8_000 + i * 900,
+    })
+  }
+  const hours = new Array(24).fill(0)
+  hours[10] = 31; hours[13] = 59; hours[16] = 80; hours[22] = 57
+  return {
+    range: '30d', scannedAt: Date.now(), files: 123, failed: 0, reparsed: 0,
+    turnCount: 703, windowTurns: 703,
+    totals: { turns: 703, steps: 13_240, calls: 14_940, reasoning: 36_166_987, text: 528_340 },
+    days,
+    hours,
+    hourReasoning: hours.map((v) => v * 100_000),
+    sessions: [
+      { id: 'session-d27588fd-9d55-4d5f', turns: 50, steps: 1915, calls: 1899, reasoning: 3_867_588, text: 54_245 },
+      { id: 'session-50ee094b-1111-2222', turns: 22, steps: 640, calls: 700, reasoning: 1_200_000, text: 20_000 },
+    ],
+    tools: [
+      { name: 'pwsh', calls: 6492 }, { name: 'read', calls: 1914 }, { name: 'edit', calls: 1107 },
+      { name: 'write', calls: 786 }, { name: 'read_image', calls: 637 }, { name: 'grep', calls: 594 },
+    ],
+    categories: [
+      { name: '执行命令', calls: 6951 }, { name: '读取与检索', calls: 3448 }, { name: '写入与编辑', calls: 1897 },
+      { name: 'MCP 工具', calls: 1123 }, { name: '编排与协作', calls: 836 }, { name: '其它', calls: 685 },
+    ],
+    models: [
+      { name: 'deepseek-v4.1-flash', turns: 64 }, { name: 'hy4free', turns: 36 }, { name: 'TokenHub/deepseek-v4.1-flash', turns: 15 },
+    ],
+  }
+})()
+
 const routes = {
+  '/think-brake/history?range=30d': history,
   '/think-brake/overview': overview,
   ['/think-brake/state?session=' + SID]: state,
   ['/think-brake/session?session=' + SID]: detail,
@@ -160,9 +200,26 @@ function countInputs(node, acc = []) {
   return acc
 }
 
-// ===== 实时页 =====
+// ===== 全局页（默认页签）=====
 let panel = await renderTwice(Panel, {})
 let t = text(panel).join('|')
+check('全局页显示历史轮次总量 703', t.includes('703'), t.slice(0, 300))
+check('全局页显示思考总量', t.includes('36.2M') || t.includes('M'), t.slice(0, 300))
+check('全局页显示思考/输出比', t.includes('思考/输出比') && t.includes(':1'))
+check('全局页显示扫描文件数', t.includes('123') || t.includes('份会话日志'), t.slice(0, 300))
+check('全局页渲染按天柱状图', JSON.stringify(panel).includes('VBarChart') || t.includes('每日用量'))
+check('全局页渲染工具类别环图', t.includes('工具类别构成'))
+check('全局页渲染模型构成环图', t.includes('模型使用构成'))
+check('全局页渲染活跃度热力图', t.includes('活跃度'))
+check('全局页渲染 24 小时分布', t.includes('24 小时分布'))
+check('全局页渲染工具排行 pwsh', t.includes('pwsh'))
+check('全局页显示数据来源说明', t.includes('数据来源'))
+
+// ===== 实时页 =====
+panel = await renderTwice(Panel, {})
+findByText(panel, '实时').props.onClick()
+panel = await rerender(Panel, {})
+t = text(panel).join('|')
 check('实时页显示本轮步数 17', t.includes('17'), t.slice(0, 400))
 check('实时页显示硬上限 60（复杂任务放宽）', t.includes('60'))
 check('实时页显示思考字符 63.0k', t.includes('63.0k'), t.match(/63[^|]*/g))

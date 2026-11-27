@@ -196,7 +196,225 @@
       }))
     }
 
-    return { StatCard: StatCard, Meter: Meter, Sparkline: Sparkline, BarRows: BarRows }
+    // ---- 纵向柱状图：按天用量。纯 SVG，无依赖。 ----
+    function VBarChart(props) {
+      var data = props.data || []
+      var H = props.height || 120
+      var label = props.label || function (d) { return d.label }
+      var value = props.value || function (d) { return d.value }
+      if (!data.length) return h('div', { style: Object.assign({}, S.muted, { padding: '20px 0', textAlign: 'center' }) }, props.empty || '暂无数据。')
+      var max = 1
+      data.forEach(function (d) { var v = Number(value(d)) || 0; if (v > max) max = v })
+      // 用 div 而不是 SVG 画柱：柱宽要随容器自适应，SVG 拉伸会把描边和字号一起拉变形。
+      return h('div', null,
+        h('div', { style: { display: 'flex', alignItems: 'flex-end', gap: '3px', height: H + 'px', paddingTop: '4px' } },
+          data.map(function (d, i) {
+            var v = Number(value(d)) || 0
+            var pct = max > 0 ? (v / max) * 100 : 0
+            return h('div', {
+              key: 'vb' + i,
+              title: label(d) + '：' + fmtNum(v) + (props.unit || ''),
+              style: { flex: '1 1 0', minWidth: '2px', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end', height: '100%' },
+            },
+              h('div', {
+                style: {
+                  height: Math.max(v > 0 ? 2 : 0, pct) + '%',
+                  background: props.color || 'var(--dsw-alias-brand-primary)',
+                  borderRadius: '2px 2px 0 0',
+                  opacity: v > 0 ? 1 : 0.15,
+                },
+              }),
+            )
+          }),
+        ),
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: 'var(--dsw-alias-label-secondary)', marginTop: '4px' } },
+          h('span', null, label(data[0])),
+          data.length > 2 ? h('span', null, label(data[Math.floor(data.length / 2)])) : null,
+          h('span', null, label(data[data.length - 1])),
+        ),
+      )
+    }
+
+    // ---- 环形图：占比构成。用 stroke-dasharray 画弧，比 conic-gradient 更好控制间隙。 ----
+    function Donut(props) {
+      var rows = props.rows || []
+      var size = props.size || 120
+      var stroke = props.stroke || 14
+      var total = rows.reduce(function (a, r) { return a + (Number(r.value) || 0) }, 0)
+      if (!total) return h('div', { style: Object.assign({}, S.muted, { padding: '20px 0', textAlign: 'center' }) }, props.empty || '暂无数据。')
+      var r = (size - stroke) / 2
+      var c = 2 * Math.PI * r
+      var offset = 0
+      var palette = props.palette || [
+        'var(--dsw-alias-brand-primary)',
+        'var(--dsw-alias-state-success-primary)',
+        'var(--dsw-alias-state-warn-primary)',
+        'var(--dsw-alias-state-error-primary)',
+        'var(--dsw-alias-label-secondary)',
+        'var(--dsw-alias-state-idle-primary)',
+      ]
+      return h('div', { style: { display: 'flex', gap: '18px', alignItems: 'center', flexWrap: 'wrap' } },
+        h('div', { style: { position: 'relative', width: size + 'px', height: size + 'px', flex: '0 0 auto' } },
+          h('svg', { viewBox: '0 0 ' + size + ' ' + size, width: size, height: size, style: { display: 'block', transform: 'rotate(-90deg)' } },
+            rows.map(function (row, i) {
+              var v = Number(row.value) || 0
+              var frac = v / total
+              var dash = frac * c
+              var seg = h('circle', {
+                key: 'dc' + i,
+                cx: size / 2, cy: size / 2, r: r,
+                fill: 'none',
+                stroke: palette[i % palette.length],
+                strokeWidth: stroke,
+                strokeDasharray: dash + ' ' + (c - dash),
+                strokeDashoffset: -offset,
+              })
+              offset += dash
+              return seg
+            }),
+          ),
+          h('div', {
+            style: {
+              position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column',
+              alignItems: 'center', justifyContent: 'center', pointerEvents: 'none',
+            },
+          },
+            h('div', { style: { fontSize: '15px', fontWeight: 600, color: 'var(--dsw-alias-label-primary)', fontVariantNumeric: 'tabular-nums' } }, props.centerValue || fmtNum(total)),
+            props.centerLabel ? h('div', { style: { fontSize: '10px', color: 'var(--dsw-alias-label-secondary)' } }, props.centerLabel) : null,
+          ),
+        ),
+        h('div', { style: { flex: '1 1 200px', display: 'flex', flexDirection: 'column', gap: '5px', minWidth: '180px' } },
+          rows.map(function (row, i) {
+            var v = Number(row.value) || 0
+            return h('div', { key: 'dl' + i, style: { display: 'flex', alignItems: 'center', gap: '7px', fontSize: '12px' } },
+              h('span', { style: { width: '8px', height: '8px', borderRadius: '2px', background: palette[i % palette.length], flex: '0 0 auto' } }),
+              h('span', { style: { color: 'var(--dsw-alias-label-primary)', flex: '1 1 auto', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' } }, String(row.name)),
+              h('span', { style: { color: 'var(--dsw-alias-label-secondary)', fontVariantNumeric: 'tabular-nums', flex: '0 0 auto' } },
+                ((v / total) * 100).toFixed(1) + '%'),
+            )
+          }),
+        ),
+      )
+    }
+
+    // ---- 日历热力图：按天活跃度。5 档深浅，跟 GitHub 贡献图同构。 ----
+    function Heatmap(props) {
+      var days = props.days || []
+      if (!days.length) return h('div', { style: Object.assign({}, S.muted, { padding: '20px 0', textAlign: 'center' }) }, props.empty || '暂无数据。')
+      var value = props.value || function (d) { return d.turns }
+      var max = 1
+      days.forEach(function (d) { var v = Number(value(d)) || 0; if (v > max) max = v })
+      var level = function (v) {
+        if (!v) return 0
+        var ratio = v / max
+        if (ratio > 0.75) return 4
+        if (ratio > 0.5) return 3
+        if (ratio > 0.25) return 2
+        return 1
+      }
+      var opacity = [0.06, 0.28, 0.5, 0.72, 1]
+      // 从周一排起：先算首日星期几，补空格，再按 7 个一行铺。
+      var first = new Date(days[0].date + 'T00:00:00')
+      var pad = (first.getDay() + 6) % 7
+      var cells = []
+      for (var i = 0; i < pad; i += 1) cells.push(null)
+      days.forEach(function (d) { cells.push(d) })
+      var weeks = []
+      for (var j = 0; j < cells.length; j += 7) weeks.push(cells.slice(j, j + 7))
+      return h('div', null,
+        h('div', { style: { display: 'flex', gap: '3px', overflowX: 'auto', paddingBottom: '2px' } },
+          weeks.map(function (week, wi) {
+            return h('div', { key: 'wk' + wi, style: { display: 'flex', flexDirection: 'column', gap: '3px' } },
+              week.map(function (d, di) {
+                if (!d) return h('div', { key: 'e' + wi + di, style: { width: '11px', height: '11px' } })
+                var v = Number(value(d)) || 0
+                var lv = level(v)
+                return h('div', {
+                  key: 'd' + wi + di,
+                  title: d.date + '：' + fmtNum(v) + (props.unit || ''),
+                  style: {
+                    width: '11px', height: '11px', borderRadius: '2px',
+                    background: 'var(--dsw-alias-brand-primary)',
+                    opacity: opacity[lv],
+                  },
+                })
+              }),
+            )
+          }),
+        ),
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '6px', fontSize: '10px', color: 'var(--dsw-alias-label-secondary)' } },
+          h('span', null, days[0].date + ' → ' + days[days.length - 1].date),
+          h('span', { style: { display: 'flex', alignItems: 'center', gap: '3px' } },
+            h('span', null, '少'),
+            [0, 1, 2, 3, 4].map(function (lv) {
+              return h('span', { key: 'lg' + lv, style: { width: '9px', height: '9px', borderRadius: '2px', background: 'var(--dsw-alias-brand-primary)', opacity: opacity[lv], display: 'inline-block' } })
+            }),
+            h('span', null, '多'),
+          ),
+        ),
+      )
+    }
+
+    // ---- 紧凑横条列表：名称 + 细条 + 数值（参考上下文洞察的「技能加载 / 工具调用」排版） ----
+    function MiniBars(props) {
+      var rows = props.rows || []
+      if (!rows.length) return h('div', { style: Object.assign({}, S.muted, { padding: '12px 0' }) }, props.empty || '暂无数据。')
+      var max = 1
+      rows.forEach(function (r) { var v = Number(props.value(r)) || 0; if (v > max) max = v })
+      return h('div', { style: { display: 'flex', flexDirection: 'column', gap: '6px' } }, rows.map(function (r, i) {
+        var v = Number(props.value(r)) || 0
+        var pct = max > 0 ? (v / max) * 100 : 0
+        var color = props.colors ? props.colors[i % props.colors.length] : 'var(--dsw-alias-brand-primary)'
+        return h('div', { key: 'mb' + i, style: { display: 'flex', alignItems: 'center', gap: '8px' } },
+          h('span', { style: { width: '7px', height: '7px', borderRadius: '50%', background: color, flex: '0 0 auto' } }),
+          h('span', {
+            style: { flex: '0 0 auto', width: props.nameWidth || '118px', fontSize: '12px', color: 'var(--dsw-alias-label-primary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' },
+            title: String(props.name(r)),
+          }, String(props.name(r))),
+          h('div', { style: Object.assign({}, S.bar, { flex: '1 1 auto', height: '5px' }) },
+            h('div', { style: { height: '100%', width: pct + '%', background: color, borderRadius: '3px' } })),
+          h('span', { style: { flex: '0 0 auto', minWidth: '46px', textAlign: 'right', fontSize: '11px', color: 'var(--dsw-alias-label-secondary)', fontVariantNumeric: 'tabular-nums' } },
+            '×' + fmtNum(v)),
+        )
+      }))
+    }
+
+    // ---- 24 小时分布：竖向细柱，标出最忙的时段 ----
+    function HourBars(props) {
+      var hours = props.hours || []
+      var max = 1
+      hours.forEach(function (v) { if (v > max) max = v })
+      var peak = 0
+      hours.forEach(function (v, i) { if (v > hours[peak]) peak = i })
+      return h('div', null,
+        h('div', { style: { display: 'flex', alignItems: 'flex-end', gap: '2px', height: (props.height || 64) + 'px' } },
+          hours.map(function (v, i) {
+            var pct = max > 0 ? (v / max) * 100 : 0
+            return h('div', {
+              key: 'hb' + i,
+              title: i + ' 时：' + fmtNum(v) + ' 轮',
+              style: { flex: '1 1 0', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'flex-end' },
+            },
+              h('div', {
+                style: {
+                  height: Math.max(v > 0 ? 2 : 0, pct) + '%',
+                  background: i === peak && v > 0 ? 'var(--dsw-alias-state-warn-primary)' : 'var(--dsw-alias-brand-primary)',
+                  borderRadius: '2px 2px 0 0',
+                  opacity: v > 0 ? 0.9 : 0.12,
+                },
+              }),
+            )
+          }),
+        ),
+        h('div', { style: { display: 'flex', justifyContent: 'space-between', fontSize: '10px', color: 'var(--dsw-alias-label-secondary)', marginTop: '4px' } },
+          h('span', null, '0 时'), h('span', null, '12 时'), h('span', null, '23 时')),
+      )
+    }
+
+    return {
+      StatCard: StatCard, Meter: Meter, Sparkline: Sparkline, BarRows: BarRows,
+      VBarChart: VBarChart, Donut: Donut, Heatmap: Heatmap, MiniBars: MiniBars, HourBars: HourBars,
+    }
   }
 
   // ---- 徽章 ----
@@ -288,7 +506,9 @@
   // ---- 整页面板 ----
   function makePanel(React, S, B) {
     var h = React.createElement
-    var TABS = ['实时', '历史', '工具', '设置']
+    var TABS = ['全局', '实时', '历史', '工具', '设置']
+    var RANGE_LABEL = { today: '今天', '7d': '近 7 天', '30d': '近 30 天', all: '全部' }
+    var RANGES = ['today', '7d', '30d', 'all']
     var FIELDS = [
       ['softSteps', '软上限步数', '单轮达到这个步数开始注入收口提示。'],
       ['hardSteps', '硬上限步数', '达到后拦截只读探索类工具，逼模型收口。'],
@@ -302,7 +522,7 @@
     ]
 
     return function ThinkBrakePanel() {
-      var tabState = React.useState('实时')
+      var tabState = React.useState('全局')
       var tab = tabState[0]
       var setTab = tabState[1]
       var ovState = React.useState(null)
@@ -323,6 +543,31 @@
       var noticeState = React.useState('')
       var notice = noticeState[0]
       var setNotice = noticeState[1]
+      var rangeState = React.useState('30d')
+      var range = rangeState[0]
+      var setRange = rangeState[1]
+      var histState = React.useState(null)
+      var hist = histState[0]
+      var setHist = histState[1]
+      var histLoadingState = React.useState(false)
+      var histLoading = histLoadingState[0]
+      var setHistLoading = histLoadingState[1]
+      // 全局页的指标切换：hook 必须放在组件顶层，不能写在 if (tab === ...) 分支里，
+      // 否则切页签时 hook 顺序变化，React 会把状态错配给别的 hook。
+      var metricState = React.useState('reasoning')
+      var metric = metricState[0]
+      var setMetric = metricState[1]
+
+      React.useEffect(function () {
+        var alive = true
+        setHistLoading(true)
+        getJson('/think-brake/history?range=' + encodeURIComponent(range)).then(function (data) {
+          if (!alive) return
+          setHist(data)
+          setHistLoading(false)
+        })
+        return function () { alive = false }
+      }, [range])
 
       React.useEffect(function () {
         var alive = true
@@ -435,6 +680,137 @@
       )
 
       var body = []
+
+      // ===== 全局：扫本机所有会话日志得到的跨会话统计 =====
+      if (tab === '全局') {
+        var hTotals = (hist && hist.totals) || {}
+        var hDays = (hist && hist.days) || []
+        var hSessions = (hist && hist.sessions) || []
+        var hTools = (hist && hist.tools) || []
+        var hCats = (hist && hist.categories) || []
+        var hModels = (hist && hist.models) || []
+        var hHours = (hist && hist.hours) || []
+        var hTurns = Number(hTotals.turns) || 0
+        var hReasoning = Number(hTotals.reasoning) || 0
+        var hText = Number(hTotals.text) || 0
+        var activeDays = hDays.filter(function (d) { return (d.turns || 0) > 0 }).length
+        var avgSteps = hTurns ? (Number(hTotals.steps) || 0) / hTurns : 0
+        var ratio = hText > 0 ? hReasoning / hText : 0
+
+        // 时间范围切换器，跟上下文洞察同位置（右上）
+        var rangePicker = h('div', { style: { display: 'flex', gap: '4px', alignItems: 'center', flexWrap: 'wrap' } },
+          RANGES.map(function (r) {
+            return h('button', {
+              key: r, type: 'button',
+              onClick: function () { setRange(r) },
+              style: r === range ? S.btnOn : S.btn,
+            }, RANGE_LABEL[r])
+          }),
+        )
+
+        body.push(h('div', { key: 'gHead', style: { display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '12px', flexWrap: 'wrap', marginTop: '14px' } },
+          h('div', { style: { fontSize: '12px', color: 'var(--dsw-alias-label-secondary)' } },
+            histLoading ? '正在扫描会话日志…'
+              : hist ? ('扫描 ' + (hist.files || 0) + ' 份会话日志 · ' + (hist.turnCount || 0) + ' 轮历史 · 本窗口 ' + (hist.windowTurns || 0) + ' 轮')
+                : '尚未取到历史数据。'),
+          rangePicker,
+        ))
+
+        body.push(h('div', { key: 'gCards', style: { display: 'flex', gap: '10px', flexWrap: 'wrap', marginTop: '12px' } },
+          h(B.StatCard, { title: '全部轮次', value: fmtNum(hTurns), unit: '轮', hint: activeDays + ' 个活跃日 · ' + hSessions.length + ' 个会话' }),
+          h(B.StatCard, { title: '思考总量', value: fmtNum(hReasoning), unit: '字符', hint: '可见输出仅 ' + fmtNum(hText) + ' 字符' }),
+          h(B.StatCard, { title: '思考/输出比', value: ratio ? ratio.toFixed(0) + ':1' : '—', hint: '越高说明中间推理越占主导' }),
+          h(B.StatCard, { title: '工具调用', value: fmtNum(hTotals.calls), unit: '次', hint: hTools.length + ' 种工具' }),
+          h(B.StatCard, { title: '平均步数', value: avgSteps ? avgSteps.toFixed(1) : '—', unit: '步/轮', hint: '历史基线 普通 ' + baseline.normal + ' 步' }),
+        ))
+
+        // 按天用量柱状图（可切换指标：思考字符 / 轮次 / 工具调用）
+        var METRICS = [
+          ['reasoning', '思考字符', '字符'],
+          ['turns', '轮次', ' 轮'],
+          ['calls', '工具调用', ' 次'],
+        ]
+        var curMetric = METRICS[0]
+        METRICS.forEach(function (m) { if (m[0] === metric) curMetric = m })
+        var chartDays = hDays.slice(-30)
+        body.push(h('div', { key: 'gDaily', style: Object.assign({}, S.card, { marginTop: '12px' }) },
+          h('div', { style: { display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: '10px', flexWrap: 'wrap', marginBottom: '8px' } },
+            h('div', { style: S.cardTitle }, '每日用量（最多 30 天）'),
+            h('div', { style: { display: 'flex', gap: '4px' } }, METRICS.map(function (m) {
+              return h('button', {
+                key: m[0], type: 'button',
+                onClick: function () { setMetric(m[0]) },
+                style: Object.assign({}, m[0] === metric ? S.btnOn : S.btn, { height: '24px', padding: '0 9px', fontSize: '12px' }),
+              }, m[1])
+            })),
+          ),
+          h(B.VBarChart, {
+            data: chartDays.map(function (d) { return { label: d.date.slice(5), value: d[curMetric[0]], date: d.date } }),
+            value: function (d) { return d.value },
+            label: function (d) { return d.label },
+            height: 130,
+            unit: curMetric[2],
+            empty: '这个时间范围内没有会话记录。',
+          }),
+        ))
+
+        // 两张环形图：工具类别构成 + 模型使用构成
+        body.push(h('div', { key: 'gDonuts', style: { display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '12px' } },
+          h('div', { style: Object.assign({}, S.card, { flex: '1 1 320px', minWidth: '300px' }) },
+            h('div', { style: S.cardTitle }, '工具类别构成'),
+            h(B.Donut, {
+              rows: hCats.map(function (c) { return { name: c.name, value: c.calls } }),
+              centerValue: fmtNum(hTotals.calls),
+              centerLabel: '总调用',
+              empty: '暂无工具调用记录。',
+            }),
+          ),
+          h('div', { style: Object.assign({}, S.card, { flex: '1 1 320px', minWidth: '300px' }) },
+            h('div', { style: S.cardTitle }, '模型使用构成（按轮次）'),
+            h(B.Donut, {
+              rows: hModels.slice(0, 6).map(function (m) { return { name: m.name, value: m.turns } }),
+              centerValue: fmtNum(hTurns),
+              centerLabel: '总轮次',
+              empty: '暂无模型记录。',
+            }),
+          ),
+        ))
+
+        // 活跃度日历热力图 + 24 小时分布
+        body.push(h('div', { key: 'gActivity', style: { display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '12px' } },
+          h('div', { style: Object.assign({}, S.card, { flex: '2 1 380px', minWidth: '320px' }) },
+            h('div', { style: S.cardTitle }, '活跃度（每格一天，颜色越深越忙）'),
+            h(B.Heatmap, { days: hDays, value: function (d) { return d.turns }, unit: ' 轮', empty: '暂无活跃记录。' }),
+          ),
+          h('div', { style: Object.assign({}, S.card, { flex: '1 1 260px', minWidth: '240px' }) },
+            h('div', { style: S.cardTitle }, '24 小时分布（轮次）'),
+            h(B.HourBars, { hours: hHours, height: 78 }),
+          ),
+        ))
+
+        // 工具 / 模型排行
+        body.push(h('div', { key: 'gRanks', style: { display: 'flex', gap: '12px', flexWrap: 'wrap', marginTop: '12px' } },
+          h('div', { style: Object.assign({}, S.card, { flex: '1 1 320px', minWidth: '300px' }) },
+            h('div', { style: S.cardTitle }, '最常用的工具'),
+            h(B.MiniBars, {
+              rows: hTools.slice(0, 8), value: function (r) { return r.calls }, name: function (r) { return r.name },
+              empty: '暂无工具调用记录。',
+            }),
+          ),
+          h('div', { style: Object.assign({}, S.card, { flex: '1 1 320px', minWidth: '300px' }) },
+            h('div', { style: S.cardTitle }, '会话排行（按思考量）'),
+            h(B.MiniBars, {
+              rows: hSessions.slice(0, 8), value: function (r) { return r.reasoning }, name: function (r) { return r.id.slice(0, 18) },
+              colors: ['var(--dsw-alias-state-warn-primary)'], empty: '暂无会话记录。',
+            }),
+          ),
+        ))
+
+        body.push(h('div', { key: 'gNote', style: Object.assign({}, S.muted, { marginTop: '10px', lineHeight: 1.6 }) },
+          '数据来源：直接解析 DSH 落盘的会话日志（$DSH_HOME/sessions/**/session.v4.jsonl.zstd），'
+          + '按文件的修改时间增量缓存，因此这里的数字覆盖这台机器上的全部会话，而不只是装插件之后的轮次。'
+          + '「思考/输出比」= reasoning 字符 ÷ 可见文本字符。'))
+      }
 
       // ===== 实时 =====
       if (tab === '实时') {

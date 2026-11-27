@@ -142,10 +142,14 @@ check('面板可渲染', !!panel && panel.type === 'div', panel && panel.type)
 if (panel) {
   const text = collectText(panel).join('|')
   check('面板标题为「思考刹车」', text.includes('思考刹车'))
-  check('面板有四个页签', ['实时', '历史', '工具', '设置'].every((t) => text.includes(t)))
-  check('无数据时实时页给出空态提示', text.includes('没有进行中的轮次'), text.slice(0, 200))
+  check('面板有五个页签', ['全局', '实时', '历史', '工具', '设置'].every((t) => text.includes(t)))
+  check('默认停在「全局」页', text.includes('每日用量') && text.includes('活跃度'), text.slice(0, 300))
+  check('无历史数据时给出提示', text.includes('尚未取到历史数据') || text.includes('正在扫描'), text.slice(0, 300))
   const types = countTypes(panel)
-  check('渲染出 4 张实时统计卡', types.StatCard === 4, types)
+  check('渲染出 5 张全局统计卡', types.StatCard === 5, types)
+  check('全局页含柱状图/环形图/热力图/小时分布',
+    types.VBarChart === 1 && types.Donut === 2 && types.Heatmap === 1 && types.HourBars === 1, types)
+  check('全局页含两个排行列表', types.MiniBars === 2, types)
 }
 
 // 设置页

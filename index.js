@@ -22,6 +22,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createRequire } from 'node:module'
+import { scanHistory, aggregate, sliceRange, RANGES } from './history.js'
 
 export const name = 'think-brake'
 export const inject = ['systemPrompt', 'tools', 'webServer']
@@ -1044,6 +1045,44 @@ export function apply(ctx, config) {
     return { found: true, turn: hit, baseline: { ...BASELINE } }
   }
 
+  // ---- 6b. 全局历史：扫描本机所有会话日志，给面板画「全局」图表 ----
+  // 插件自己的 metrics.json 只记得装好之后跑过的轮次，用户打开面板永远是空白。
+  // DSH 本身把每一轮都写进了 sessions/**/session.v4.jsonl.zstd，扫一遍就是「全局」。
+  const historyCacheFile = path.join(logDir, 'history-cache.json')
+  const sessionsRoot = path.join(home, 'sessions')
+  const historyCache = { at: 0, range: '', data: null }
+  const HISTORY_TTL = 15000
+  const historyFor = (range) => {
+    const key = RANGES.includes(range) ? range : '30d'
+    const now = Date.now()
+    if (historyCache.data && historyCache.range === key && now - historyCache.at < HISTORY_TTL) {
+      return historyCache.data
+    }
+    let scanned
+    try {
+      scanned = scanHistory({ sessionsRoot, cacheFile: historyCacheFile, now })
+    } catch (e) {
+      debugLog(`history scan failed: ${e?.message || e}`)
+      return { range: key, error: String(e?.message || e), totals: {}, days: [], hours: [], sessions: [], tools: [], categories: [], models: [], files: 0, turnCount: 0 }
+    }
+    const turns = sliceRange(scanned.turns, key, now)
+    const agg = aggregate(turns)
+    const data = {
+      range: key,
+      scannedAt: scanned.scannedAt,
+      files: scanned.files,
+      failed: scanned.failed,
+      reparsed: scanned.reparsed,
+      turnCount: scanned.turnCount,
+      windowTurns: turns.length,
+      ...agg,
+    }
+    historyCache.at = now
+    historyCache.range = key
+    historyCache.data = data
+    return data
+  }
+
   // ---- 7. 本机 HTTP 路由：给面板、徽章与设置页取数 ----
   const localOnly = (req) => {
     if (!/^(127\.0\.0\.1|localhost|\[::1\])(:\d+)?$/i.test(String(req.headers.host || ''))) return false
@@ -1093,6 +1132,10 @@ export function apply(ctx, config) {
 
         if (req.method === 'GET' && tail === '/turn') {
           return json(200, turnReport(sid, url.searchParams.get('seq')))
+        }
+
+        if (req.method === 'GET' && tail === '/history') {
+          return json(200, historyFor(String(url.searchParams.get('range') || '30d')))
         }
 
         if (req.method === 'POST' && tail === '/reset') {

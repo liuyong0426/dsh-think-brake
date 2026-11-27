@@ -1,0 +1,15 @@
+import { scanHistory, aggregate, sliceRange } from './history.js'
+const cache = 'C:\\Users\\L\\AppData\\Local\\Temp\\tb-hist-cache.json'
+let t = Date.now()
+const r = scanHistory({ sessionsRoot: 'C:\\Users\\L\\DSMemory\\home\\sessions', cacheFile: cache })
+console.log('cold ms', Date.now()-t, 'files', r.files, 'reparsed', r.reparsed, 'turns', r.turnCount, 'failed', r.failed)
+t = Date.now()
+const r2 = scanHistory({ sessionsRoot: 'C:\\Users\\L\\DSMemory\\home\\sessions', cacheFile: cache })
+console.log('warm ms', Date.now()-t, 'reparsed', r2.reparsed, 'turns', r2.turnCount)
+const agg = aggregate(r2.turns)
+console.log('totals', JSON.stringify(agg.totals))
+console.log('days', agg.days.length, JSON.stringify(agg.days.slice(-2)))
+console.log('categories', JSON.stringify(agg.categories))
+console.log('models', JSON.stringify(agg.models.slice(0,3)))
+console.log('hours', JSON.stringify(agg.hours))
+console.log('sessions', agg.sessions.length, JSON.stringify(agg.sessions[0]).slice(0,140))

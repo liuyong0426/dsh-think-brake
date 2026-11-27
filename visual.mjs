@@ -128,10 +128,34 @@ var TURN = { found:true, baseline:{normal:25,short:8,complex:60},
     steps:17, toolCalls:22, reasoningChars:63038, textChars:2210, level:1, steered:2, denied:3,
     complex:true, short:false, avoided:8, endReason:'completed' } };
 var __fetches = window.__fetches = [];
+// 全局历史：形状与 index.js 的 historyFor() 返回一致（21 天、703 轮、122 文件）
+var HIST = (function(){
+  var days = [];
+  for (var i = 0; i < 21; i += 1) {
+    var d = new Date(Date.now() - (20 - i) * 86400000);
+    var p = function(n){ return n < 10 ? '0' + n : String(n) };
+    days.push({ date: d.getFullYear() + '-' + p(d.getMonth()+1) + '-' + p(d.getDate()),
+      turns: 18 + (i * 7) % 40, steps: 100 + (i * 43) % 300, calls: 130 + (i * 51) % 340,
+      reasoning: 300000 + (i * 617000) % 2400000, text: 6000 + (i * 3000) % 24000 });
+  }
+  var hours = [31,2,0,0,0,0,0,0,5,12,31,11,59,53,22,28,80,62,61,58,54,38,39,57];
+  return { range:'30d', scannedAt: Date.now(), files:122, failed:0, reparsed:0, turnCount:703, windowTurns:703,
+    totals:{ turns:703, steps:13240, calls:14940, reasoning:36166987, text:528340 },
+    days: days, hours: hours, hourReasoning: hours.map(function(v){ return v*600000 }),
+    sessions:[ { id:'session-d27588fd-9d55-4d5f', turns:50, steps:1915, calls:1899, reasoning:3867588, text:54245 },
+               { id:'session-50ee094b-1c8e-4a61', turns:22, steps:640, calls:700, reasoning:1200000, text:20000 },
+               { id:'session-66e892fe-2222-3333', turns:18, steps:520, calls:610, reasoning:980000, text:15000 } ],
+    tools:[ {name:'pwsh',calls:6492},{name:'read',calls:1914},{name:'edit',calls:1107},{name:'write',calls:786},
+            {name:'read_image',calls:637},{name:'grep',calls:594},{name:'run_code',calls:445},{name:'mcp__bili-duty__duty_seen_append',calls:443} ],
+    categories:[ {name:'执行命令',calls:6951},{name:'读取与检索',calls:3448},{name:'写入与编辑',calls:1897},
+                 {name:'MCP 工具',calls:1123},{name:'编排与协作',calls:836},{name:'其它',calls:685} ],
+    models:[ {name:'deepseek-v4.1-flash',turns:64},{name:'hy4free',turns:36},{name:'TokenHub/deepseek-v4.1-flash',turns:15} ] };
+})();
 window.fetch = function(url){
   __fetches.push(String(url));
   var body = null;
-  if (url.indexOf('/think-brake/overview') === 0) body = OV;
+  if (url.indexOf('/think-brake/history') === 0) body = HIST;
+  else if (url.indexOf('/think-brake/overview') === 0) body = OV;
   else if (url.indexOf('/think-brake/state') === 0) body = SNAP;
   else if (url.indexOf('/think-brake/session') === 0) body = DETAIL;
   else if (url.indexOf('/think-brake/turn') === 0) body = TURN;
