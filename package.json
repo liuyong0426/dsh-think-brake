@@ -1,11 +1,28 @@
 {
   "name": "think-brake",
   "version": "1.0.0",
-  "private": true,
   "description": "Curb runaway exploration: per-turn step and tool-call budgets, progressive convergence steering, and a read-only tool gate.",
   "type": "module",
   "main": "index.js",
   "icon": "./icon.svg",
+  "license": "MIT",
+  "author": "liuyong0426",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liuyong0426/dsh-think-brake.git"
+  },
+  "homepage": "https://github.com/liuyong0426/dsh-think-brake#readme",
+  "bugs": {
+    "url": "https://github.com/liuyong0426/dsh-think-brake/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "think-brake",
+    "budget",
+    "steering"
+  ],
   "exports": {
     ".": "./index.js",
     "./client": "./client.js",
@@ -18,9 +35,10 @@
     "client.js",
     "cordis.patch.yml",
     "icon.svg",
-    "locale/*.json"
+    "locale/*.json",
+    "README.md",
+    "LICENSE"
   ],
-  "license": "UNLICENSED",
   "dsh": {
     "bundle": {
       "patch": "./cordis.patch.yml"

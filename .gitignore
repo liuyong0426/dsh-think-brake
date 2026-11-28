@@ -8,4 +8,5 @@ lazy-*.png
 shot-*.png
 # 一次性 CDP 探针脚本（验证用，非运行时）
 probe*.mjs
+probe*.cjs
 shot2.mjs
